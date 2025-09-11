@@ -1,6 +1,7 @@
 {
     "files.associations": {
         "pendulum.h": "c",
-        "motor.h": "c"
+        "motor.h": "c",
+        "data_logging.h": "c"
     }
 }

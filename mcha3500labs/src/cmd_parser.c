@@ -7,6 +7,7 @@
 #include "cmd_line_buffer.h"
 #include "cmd_parser.h"
 #include "pendulum.h"
+#include "data_logging.h"
 
 // Type for each command table entry
 typedef struct
@@ -21,17 +22,18 @@ typedef struct
 static void _help(int, char *[]);
 static void _reset(int, char *[]);
 static void _cmd_getPotentiometerVoltage(int, char *[]);
+static void _cmd_logPot(int, char *[]);
 // Modules that provide commands
 #include "heartbeat_cmd.h"
 
 // Command table
 static CMD_T cmd_table[] =
-{
-    {_help              , "help"        , ""                          , "Displays this help message"             } ,
-    {_reset             , "reset"       , ""                          , "Restarts the system."                   } ,
-    {heartbeat_cmd      , "heartbeat"   , "[start|stop]"              , "Get status or start/stop heartbeat task"} ,
-    { _cmd_getPotentiometerVoltage, "getPot", "", "Displays the potentiometer voltage level." },
-
+    {
+        {_help, "help", "", "Displays this help message"},
+        {_reset, "reset", "", "Restarts the system."},
+        {heartbeat_cmd, "heartbeat", "[start|stop]", "Get status or start/stop heartbeat task"},
+        {_cmd_getPotentiometerVoltage, "getPot", "", "Displays the potentiometer voltage level."},
+        {_cmd_logPot, "logPot", "", "Log pot at 200 Hz for 2 s as CSV."},
 };
 enum {CMD_TABLE_SIZE = sizeof(cmd_table)/sizeof(CMD_T)};
 enum {CMD_MAX_TOKENS = 5};      // Maximum number of tokens to process (command + arguments)
@@ -92,6 +94,13 @@ static void _cmd_getPotentiometerVoltage(int argc, char *argv[])
 
     float v = pendulum_read_voltage();
     printf("Potentiometer: %.6f V\r\n", v);
+}
+
+static void _cmd_logPot(int argc, char *argv[])
+{
+    UNUSED(argc);
+    UNUSED(argv);
+    pend_logging_start();
 }
 
 
