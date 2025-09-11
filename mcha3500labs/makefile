@@ -47,7 +47,8 @@ SRC_STM = \
 	$(SRCDIR)/dummy_task.c \
 	$(SRCDIR)/pendulum.c \
 	$(SRCDIR)/motor.c \
-	$(SRCDIR)/data_logging.c
+	$(SRCDIR)/data_logging.c \
+	$(SRCDIR)/IMU.c 
 # Assembly source files
 A_SRC = \
 	$(SRCDIR)/startup_stm32f446xx.S
