@@ -10,6 +10,7 @@
 #include "pendulum.h"
 #include "motor.h"
 #include "data_logging.h"
+#include "IMU.h"
 static void SystemClock_Config(void);
 static void Error_Handler(void);
 
@@ -26,14 +27,14 @@ int main(void)
     pendulum_init();
     motor_PWM_init();
     motor_encoder_init();
-   
+    
     // Initialise task modules
     heartbeat_task_init();
     cmd_task_init();
     dummy_task_init();
 
     logging_init(); // Initialise the data logger: 
-
+    IMU_init();
     // Start scheduler
     osKernelStart();
 

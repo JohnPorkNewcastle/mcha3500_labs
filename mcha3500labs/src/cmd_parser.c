@@ -2,90 +2,99 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
-#include <inttypes.h> // For PRIxx and SCNxx macros
-#include "stm32f4xx_hal.h" // to import UNUSED() macro
+#include <inttypes.h>           // For PRIxx and SCNxx macros (optional)
+#include "stm32f4xx_hal.h"      // for UNUSED() macro
 #include "cmd_line_buffer.h"
 #include "cmd_parser.h"
 #include "pendulum.h"
 #include "data_logging.h"
 
-// Type for each command table entry
+// If heartbeat command is provided by another module:
+#include "heartbeat_cmd.h"      // must declare: void heartbeat_cmd(int argc, char *argv[]);
+
+// -----------------------------------------------------------------------------
+// Command table entry
+// -----------------------------------------------------------------------------
 typedef struct
 {
-    void (*func)(int argc, char *argv[]);   // Command function pointer
-    const char * cmd;                       // Command name
-    const char * args;                      // Command arguments syntax
-    const char * help;                      // Command description
+    void (*func)(int argc, char *argv[]);   // command function pointer
+    const char *cmd;                        // command name
+    const char *args;                       // command arguments syntax
+    const char *help;                       // command description
 } CMD_T;
 
-// Forward declaration for built-in commands
+// -----------------------------------------------------------------------------
+// Forward declarations for built-in commands (static linkage)
+// -----------------------------------------------------------------------------
 static void _help(int, char *[]);
 static void _reset(int, char *[]);
 static void _cmd_getPotentiometerVoltage(int, char *[]);
 static void _cmd_logPot(int, char *[]);
-// Modules that provide commands
-#include "heartbeat_cmd.h"
+static void _cmd_logIMU(int, char *[]);
 
+// -----------------------------------------------------------------------------
 // Command table
+// -----------------------------------------------------------------------------
 static CMD_T cmd_table[] =
-    {
-        {_help, "help", "", "Displays this help message"},
-        {_reset, "reset", "", "Restarts the system."},
-        {heartbeat_cmd, "heartbeat", "[start|stop]", "Get status or start/stop heartbeat task"},
-        {_cmd_getPotentiometerVoltage, "getPot", "", "Displays the potentiometer voltage level."},
-        {_cmd_logPot, "logPot", "", "Log pot at 200 Hz for 2 s as CSV."},
+{
+    { _help,     "help",     "",               "Displays this help message" },
+    { _reset,    "reset",    "",               "Restarts the system." },
+    { heartbeat_cmd, "heartbeat", "[start|stop]", "Get status or start/stop heartbeat task" },
+    { _cmd_getPotentiometerVoltage, "getPot", "", "Displays the potentiometer voltage level." },
+    { _cmd_logPot, "logPot", "",               "Log pot at 200 Hz for 2 s as CSV." },
+
+    // Lab 7 IMU logger: prints (time,accelAngle,gyroVelocity,voltage) @ 200 Hz for 5 s
+    { _cmd_logIMU, "logIMU", "",               "Start 5 s IMU logging @200 Hz (time,accelAngle,gyroVelocity,voltage)" },
+    { _cmd_logIMU, "imu",    "",               "Alias of logIMU" },
 };
-enum {CMD_TABLE_SIZE = sizeof(cmd_table)/sizeof(CMD_T)};
-enum {CMD_MAX_TOKENS = 5};      // Maximum number of tokens to process (command + arguments)
 
-// Command function definitions
+enum { CMD_TABLE_SIZE  = sizeof(cmd_table) / sizeof(CMD_T) };
+enum { CMD_MAX_TOKENS  = 5 };   // Maximum number of tokens to process (command + arguments)
 
+// -----------------------------------------------------------------------------
+// Local helpers
+// -----------------------------------------------------------------------------
 static void _print_chip_pinout(void);
+static int  _makeargv(char *s, char *argv[], int argvsize);
 
-void _help(int argc, char *argv[])
+// -----------------------------------------------------------------------------
+// Command implementations
+// -----------------------------------------------------------------------------
+static void _help(int argc, char *argv[])
 {
     UNUSED(argv);
-    printf(
-        "\n"
-        "\n"
-    );
 
+    printf("\n\n");
     _print_chip_pinout();
-    
     printf("\n");
 
-    // Describe argument syntax using POSIX.1-2008 convention
-    // see http://pubs.opengroup.org/onlinepubs/9699919799/basedefs/V1_chap12.html
+    // POSIX.1-2008 style argument help table
     switch (argc)
     {
     case 1:
-        printf(
-            "   Command Arguments            Description\n"
-            "-------------------------------------------\n"
-        );
+        printf("   Command  Arguments            Description\n");
+        printf("-------------------------------------------\n");
         for (int i = 0; i < CMD_TABLE_SIZE; i++)
         {
             printf("%10s %-20s %s\n", cmd_table[i].cmd, cmd_table[i].args, cmd_table[i].help);
         }
-        // printf("\nFor more information, enter help followed by the command name\n\n");
         break;
     case 2:
         printf("Not yet implemented.\n\n");
-        // TODO: Scan command table, and lookup extended help string.
+        // TODO: If needed, scan cmd_table for extended help by name.
         break;
     default:
         printf("help is expecting zero or one argument.\n\n");
     }
 }
 
-void _reset(int argc, char *argv[])
+static void _reset(int argc, char *argv[])
 {
     UNUSED(argc);
     UNUSED(argv);
     // Reset the system
     HAL_NVIC_SystemReset();
 }
-
 
 static void _cmd_getPotentiometerVoltage(int argc, char *argv[])
 {
@@ -103,10 +112,18 @@ static void _cmd_logPot(int argc, char *argv[])
     pend_logging_start();
 }
 
+static void _cmd_logIMU(int argc, char *argv[])
+{
+    UNUSED(argc);
+    UNUSED(argv);
+    printf("Starting IMU logging: 5 s @ 200 Hz (time,accelAngle,gyroVelocity,voltage)\r\n");
+    imu_logging_start();   // exact lab entry point
+}
 
-
-
-void _print_chip_pinout(void)
+// -----------------------------------------------------------------------------
+// Pretty pinout (unchanged from your version)
+// -----------------------------------------------------------------------------
+static void _print_chip_pinout(void)
 {
     printf(
         "Pin configuration:\n"
@@ -136,29 +153,30 @@ void _print_chip_pinout(void)
     );
 }
 
-// Command parser and dispatcher
-
-static int _makeargv(char *s, char *argv[], int argvsize);
-
+// -----------------------------------------------------------------------------
+// Parser entry
+// -----------------------------------------------------------------------------
 #ifdef NO_LD_WRAP
 void cmd_parse(char *) __asm__("___real_cmd_parse");
 #endif
 
-void cmd_parse(char * cmd)
+void cmd_parse(char *cmd)
 {
     if (cmd == NULL)
     {
         printf("ERROR: Tried to parse NULL command pointer\n");
         return;
     }
-    else if (*cmd == '\0') // Empty command string
-    {
-        return;
-    }
 
     // Tokenise command string
     char *argv[CMD_MAX_TOKENS];
     int argc = _makeargv(cmd, argv, CMD_MAX_TOKENS);
+
+    // Guard: empty/whitespace-only input => nothing to do
+    if (argc == 0)
+    {
+        return;
+    }
 
     // Execute corresponding command function
     for (int i = 0; i < CMD_TABLE_SIZE; i++)
@@ -174,21 +192,24 @@ void cmd_parse(char * cmd)
     printf("Unknown command: \"%s\"\n", argv[0]);
 }
 
-// Command tokeniser
-
-int _makeargv(char *s, char *argv[], int argvsize)
+// -----------------------------------------------------------------------------
+// Simple whitespace tokenizer
+// -----------------------------------------------------------------------------
+static int _makeargv(char *s, char *argv[], int argvsize)
 {
     char *p = s;
     int argc = 0;
 
-    for(int i = 0; i < argvsize; ++i)
+    for (int i = 0; i < argvsize; ++i)
     {
         // skip leading whitespace
-        while (isspace(*p))
+        while (isspace((unsigned char)*p))
             p++;
 
-        if(*p != '\0')
+        if (*p != '\0')
+        {
             argv[argc++] = p;
+        }
         else
         {
             argv[argc] = NULL;
@@ -196,15 +217,13 @@ int _makeargv(char *s, char *argv[], int argvsize)
         }
 
         // scan over arg
-        while(*p != '\0' && !isspace(*p))
+        while (*p != '\0' && !isspace((unsigned char)*p))
             p++;
 
         // terminate arg
-        if(*p != '\0' && i < argvsize - 1)
+        if (*p != '\0' && i < argvsize - 1)
             *p++ = '\0';
     }
 
     return argc;
 }
-
-
